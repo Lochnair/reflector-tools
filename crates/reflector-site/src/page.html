@@ -34,7 +34,29 @@ a { color: var(--accent); }
 fieldset { margin: 0 0 1.25rem; padding: 0; border: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 0.4rem; font-weight: 600; font-size: 0.9rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.chips + .chips { margin-top: 0.4rem; }
+.switch {
+  display: grid; grid-template-columns: repeat(3, 1fr); overflow: hidden;
+  border: 1px solid var(--line); border-radius: 0.4rem; background: var(--panel);
+}
+.switch label { position: relative; text-align: center; font-size: 0.9rem; }
+.switch label + label { border-left: 1px solid var(--line); }
+.switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.switch span { display: block; padding: 0.35rem 0.5rem; }
+.switch input:hover + span { color: var(--accent); }
+.switch input:checked + span { background: var(--accent-soft); color: var(--accent); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+.places {
+  margin-top: 0.5rem; max-height: 20rem; overflow-y: auto; font-size: 0.9rem;
+  border: 1px solid var(--line); border-radius: 0.4rem; background: var(--panel);
+}
+.places > div { padding: 0.4rem 0; }
+.places > div + div { border-top: 1px solid var(--line); }
+.places label { display: flex; align-items: center; gap: 0.55rem; padding: 0.2rem 0.75rem; cursor: pointer; }
+.places label:hover { color: var(--accent); }
+.places label.continent { font-weight: 600; }
+.places label:not(.continent) { padding-left: 2.1rem; }
+.places input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
+.places small { margin-left: auto; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .chip { position: relative; display: inline-flex; }
 .chip input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .chip span {
@@ -96,9 +118,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   <div>
     <fieldset>
       <legend>Location</legend>
-      <div class="chips" id="continents"></div>
-      <div class="chips" id="countries"></div>
-      <p class="hint">Leave these off to get every location.</p>
+      <div class="switch">
+        <label><input type="radio" name="where" value="anywhere" checked><span>Anywhere</span></label>
+        <label><input type="radio" name="where" value="auto"><span>My country</span></label>
+        <label><input type="radio" name="where" value="choose"><span>Choose</span></label>
+      </div>
+      <div class="places" id="places" hidden></div>
     </fieldset>
     <fieldset>
       <legend>Anycast</legend>
@@ -175,24 +200,30 @@ const CONTINENTS = {
 };
 const PROTOCOLS = { "irtt": "IRTT", "icmp-timestamps": "ICMP timestamps", "icmp-echo": "ICMP echo" };
 const FILES = { unravel: "pool.json", toml: "reflectors.toml", uci: "reflectors.uci", csv: "reflectors.csv", text: "reflectors.txt" };
-const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+const countryNames = new Intl.DisplayNames(["en"], { type: "region", style: "short" });
 
 const boxes = (name) => [...form.querySelectorAll(`input[name="${name}"]`)];
 const picked = (name) => boxes(name).filter((box) => box.checked && !box.disabled).map((box) => box.value);
 
-function chip(name, value, text) {
+function place(name, value, text, count) {
   const label = document.createElement("label");
-  label.className = "chip";
-  const input = Object.assign(document.createElement("input"), { type: "checkbox", name, value });
-  label.append(input, Object.assign(document.createElement("span"), { textContent: text }));
+  if (name === "continent") label.className = name;
+  label.append(
+    Object.assign(document.createElement("input"), { type: "checkbox", name, value }),
+    text,
+    Object.assign(document.createElement("small"), { textContent: count }),
+  );
   return label;
 }
 
 // The link to the list, or what stops there from being one.
 function listUrl() {
   const parameters = [];
-  for (const name of ["country", "continent"]) {
-    if (picked(name).length) parameters.push(`${name}=${picked(name).join(",")}`);
+  if (form.where.value === "auto") parameters.push("country=auto");
+  if (form.where.value === "choose") {
+    const places = ["continent", "country"].filter((name) => picked(name).length);
+    if (!places.length) throw new Error("Pick at least one place.");
+    for (const name of places) parameters.push(`${name}=${picked(name).join(",")}`);
   }
   if (!picked("anycast").length) parameters.push("anycast=no");
   const format = form.format.value;
@@ -218,6 +249,15 @@ async function update() {
   const format = form.format.value;
   const icmpOnly = format === "csv" || format === "text";
   boxes("protocol").find((box) => box.value === "irtt").disabled = icmpOnly;
+  $("places").hidden = form.where.value !== "choose";
+  // A whole continent covers its countries.
+  for (const continent of boxes("continent")) {
+    for (const country of continent.closest("div").querySelectorAll('[name="country"]')) {
+      if (continent.checked) country.checked = true;
+      else if (country.disabled) country.checked = false;
+      country.disabled = continent.checked;
+    }
+  }
   $("icmp-only").hidden = !icmpOnly;
   $("instance-field").hidden = format !== "uci";
 
@@ -256,15 +296,25 @@ function status(health) {
 }
 
 function showNodes({ nodes, checked_at }) {
-  const continents = [...new Set(nodes.map((node) => node.continent).filter(Boolean))];
-  $("continents").append(...continents.sort().map((code) => chip("continent", code, CONTINENTS[code])));
-  const countries = [...new Set(nodes.map((node) => node.country).filter(Boolean))]
-    .map((code) => [code, countryNames.of(code)])
-    .sort((a, b) => a[1].localeCompare(b[1]));
-  $("countries").append(
-    chip("country", "auto", "My country"),
-    ...countries.map(([code, name]) => chip("country", code, name)),
-  );
+  const continents = {};
+  for (const { continent, country } of nodes) {
+    if (!country) continue;
+    const countries = continents[continent] ??= {};
+    countries[country] = (countries[country] ?? 0) + 1;
+  }
+  const byName = (names) => ([a], [b]) => names(a).localeCompare(names(b));
+  const continentName = (code) => CONTINENTS[code];
+  const countryName = (code) => countryNames.of(code);
+  for (const [continent, counts] of Object.entries(continents).sort(byName(continentName))) {
+    const countries = Object.entries(counts).sort(byName(countryName));
+    const total = countries.reduce((sum, [, count]) => sum + count, 0);
+    const group = document.createElement("div");
+    group.append(
+      place("continent", continent, continentName(continent), total),
+      ...countries.map(([code, count]) => place("country", code, countryName(code), count)),
+    );
+    $("places").append(group);
+  }
   $("checked").textContent = `Last checked ${new Date(checked_at).toLocaleString()}.`;
 
   const cell = (text, className = "") =>
