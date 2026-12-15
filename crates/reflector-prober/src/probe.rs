@@ -145,7 +145,7 @@ impl Ability {
             }
             Self::Echo => answer(["1.1.1.1", "8.8.8.8", "9.9.9.9"], Kind::Echo).await,
             Self::Timestamps => {
-                answer(["9.9.9.9", "94.140.14.14", "74.82.42.42"], Kind::Timestamps).await
+                answer(["9.9.9.9", "94.140.14.14", "185.228.168.9"], Kind::Timestamps).await
             }
         };
         answers.into_iter().filter(|answered| *answered).count() >= 2
