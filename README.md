@@ -4,7 +4,7 @@ The code behind the [reflector registry](https://github.com/Lochnair/reflectors)
 
 - `reflector-core` reads node files and the generated `registry.json`.
 - `reflector-prober` tests the reflectors in pull requests, rechecks the whole list every hour and opens an issue when a node has been down for two weeks.
-- `reflector-site` will be the website. For now it only shows that the Rust code runs on bunny.net.
+- `reflector-site` is the website that generates the lists. It runs as WebAssembly on bunny.net Edge Scripting.
 
 ## Testing your own node file
 
@@ -32,3 +32,14 @@ Pinging needs root. Without it, only IRTT endpoints are tested.
 Add `--dry-run` to do a single round that prints what it would post and writes `registry.json` to the current directory. That needs no credentials.
 
 The image is `ghcr.io/lochnair/reflector-prober`. It needs host networking and the `NET_RAW` capability.
+
+## Running the site
+
+`crates/reflector-site/build.sh` writes everything into `dist/site.js`. To try it with the `registry.json` from a dry run:
+
+```sh
+python3 -m http.server 8099 &
+REGISTRY_URL=http://127.0.0.1:8099/registry.json deno run --allow-net --allow-env dist/site.js
+```
+
+On bunny.net, set `REGISTRY_URL` as an environment variable of the script. Pushes to `master` deploy it.

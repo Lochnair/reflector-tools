@@ -13,5 +13,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 reflector-core.workspace = true
+form_urlencoded = "1"
 serde_json.workspace = true
 wasm-bindgen = "0.2"

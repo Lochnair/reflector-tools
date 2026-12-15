@@ -49,6 +49,13 @@ impl Target {
         }
     }
 
+    pub fn authentication(&self) -> Option<&str> {
+        match self {
+            Self::Irtt { authentication, .. } => authentication.as_deref(),
+            _ => None,
+        }
+    }
+
     /// The address, or `address:port` for IRTT.
     pub fn endpoint(&self) -> String {
         match self {

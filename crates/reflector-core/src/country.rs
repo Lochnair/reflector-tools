@@ -12,6 +12,21 @@ pub enum Continent {
     Sa,
 }
 
+impl Continent {
+    pub fn from_code(code: &str) -> Option<Self> {
+        Some(match code {
+            "AF" => Self::Af,
+            "AN" => Self::An,
+            "AS" => Self::As,
+            "EU" => Self::Eu,
+            "NA" => Self::Na,
+            "OC" => Self::Oc,
+            "SA" => Self::Sa,
+            _ => return None,
+        })
+    }
+}
+
 const COUNTRIES: [(Continent, &str); 7] = [
     (
         Continent::Af,

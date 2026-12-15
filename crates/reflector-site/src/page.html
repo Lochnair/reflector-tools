@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Reflectors</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: light-dark(#f7f8f6, #141816);
+  --panel: light-dark(#ffffff, #1c211f);
+  --line: light-dark(#d5dad6, #343c38);
+  --text: light-dark(#1b211e, #e3e8e5);
+  --muted: light-dark(#5a655f, #98a39d);
+  --accent: light-dark(#0b6b50, #63cfa9);
+  --accent-soft: light-dark(#dff0e9, #1d3a30);
+  --down: light-dark(#a6381f, #f0937c);
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; padding: 2.5rem 1.25rem 4rem; max-width: 72rem;
+  background: var(--bg); color: var(--text);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+h1 { margin: 0; font-size: 1.75rem; letter-spacing: -0.02em; }
+h2 { margin: 3rem 0 0.75rem; font-size: 1.15rem; }
+header p { margin: 0.4rem 0 0; max-width: 42rem; color: var(--muted); }
+a { color: var(--accent); }
+.builder { display: grid; gap: 1.5rem 2rem; margin-top: 2rem; }
+.builder > * { min-width: 0; }
+@media (min-width: 56rem) { .builder { grid-template-columns: 22rem 1fr; } }
+fieldset { margin: 0 0 1.25rem; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 0.4rem; font-weight: 600; font-size: 0.9rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chips + .chips { margin-top: 0.4rem; }
+.chip { position: relative; display: inline-flex; }
+.chip input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.chip span {
+  padding: 0.35rem 0.7rem; border: 1px solid var(--line); border-radius: 0.4rem;
+  background: var(--panel); font-size: 0.9rem;
+}
+.chip input:hover + span { border-color: var(--accent); }
+.chip input:checked + span {
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent);
+}
+.chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip input:disabled { cursor: not-allowed; }
+.chip input:disabled + span {
+  border-color: var(--line); border-style: dashed; background: none; color: var(--muted);
+}
+.hint { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.85rem; }
+select, input[type="text"] {
+  width: 100%; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 0.4rem;
+  background: var(--panel); color: inherit; font: inherit;
+}
+:is(select, input[type="text"], button, pre):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 0 0.4rem; }
+.bar b { font-size: 0.9rem; }
+.bar + pre { margin-bottom: 1.25rem; }
+button {
+  padding: 0.3rem 0.7rem; border: 1px solid var(--line); border-radius: 0.4rem;
+  background: var(--panel); color: var(--accent); font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+pre {
+  margin: 0; padding: 0.75rem 0.9rem; overflow: auto; border: 1px solid var(--line);
+  border-radius: 0.4rem; background: var(--panel); font: 0.85rem/1.5 var(--mono);
+}
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+#preview { height: 22rem; }
+#preview.problem { color: var(--down); }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 0.4rem; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th, td { padding: 0.45rem 0.9rem; text-align: left; white-space: nowrap; vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+td { border-top: 1px solid var(--line); }
+tr.more td { border-top: 0; }
+td.mono { font-family: var(--mono); font-size: 0.85rem; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.up { color: var(--accent); }
+.down { color: var(--down); }
+.new { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Reflectors</h1>
+  <p>Servers you can measure latency against, run by the community and a few public DNS services.
+    <a href="https://github.com/Lochnair/reflectors">Add yours on GitHub.</a></p>
+</header>
+
+<main>
+<form class="builder" id="builder">
+  <div>
+    <fieldset>
+      <legend>Location</legend>
+      <div class="chips" id="continents"></div>
+      <div class="chips" id="countries"></div>
+      <p class="hint">Leave these off to get every location.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Anycast</legend>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" name="anycast" value="yes" checked><span>Include anycast</span></label>
+      </div>
+      <p class="hint">One address, answered by whichever server is closest to you.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Protocol</legend>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" name="protocol" value="irtt" checked><span>IRTT</span></label>
+        <label class="chip"><input type="checkbox" name="protocol" value="icmp-timestamps" checked><span>ICMP timestamps</span></label>
+        <label class="chip"><input type="checkbox" name="protocol" value="icmp-echo" checked><span>ICMP echo</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Address type</legend>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" name="family" value="4" checked><span>IPv4</span></label>
+        <label class="chip"><input type="checkbox" name="family" value="6" checked><span>IPv6</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Run by</legend>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" name="source" value="community" checked><span>Community</span></label>
+        <label class="chip"><input type="checkbox" name="source" value="public" checked><span>Public services</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend><label for="format">Format</label></legend>
+      <select id="format" name="format">
+        <option value="unravel">unRAVEL pool file (JSON)</option>
+        <option value="toml">unRAVEL config (TOML)</option>
+        <option value="uci">unRAVEL config on OpenWrt (UCI)</option>
+        <option value="csv">sqm-autorate (CSV)</option>
+        <option value="text">Plain addresses</option>
+      </select>
+      <p class="hint" id="icmp-only" hidden>This format can't hold IRTT reflectors.</p>
+    </fieldset>
+    <fieldset id="instance-field" hidden>
+      <legend><label for="instance">Instance name</label></legend>
+      <input type="text" id="instance" name="instance" value="wan" pattern="[A-Za-z0-9_]{1,64}" autocomplete="off" spellcheck="false">
+    </fieldset>
+  </div>
+  <div>
+    <div class="bar"><b>Link to this list</b><button type="button" data-copy="url">Copy</button></div>
+    <pre class="wrap" id="url"></pre>
+    <div class="bar"><b>Download it on your router</b><button type="button" data-copy="command">Copy</button></div>
+    <pre class="wrap" id="command"></pre>
+    <div class="bar"><b>Preview</b><button type="button" data-copy="preview">Copy</button></div>
+    <pre id="preview" tabindex="0" aria-live="polite">Loading…</pre>
+  </div>
+</form>
+
+<h2>All nodes</h2>
+<p class="hint" id="checked"></p>
+<div class="scroll">
+  <table>
+    <thead><tr><th>Node</th><th>Location</th><th>Protocol</th><th>Address</th><th class="num">RTT</th><th>Status</th></tr></thead>
+    <tbody id="nodes"></tbody>
+  </table>
+</div>
+<p class="hint">RTT is measured from our own server, so yours will differ.</p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const form = $("builder");
+const CONTINENTS = {
+  AF: "Africa", AN: "Antarctica", AS: "Asia", EU: "Europe",
+  NA: "North America", OC: "Oceania", SA: "South America",
+};
+const PROTOCOLS = { "irtt": "IRTT", "icmp-timestamps": "ICMP timestamps", "icmp-echo": "ICMP echo" };
+const FILES = { unravel: "pool.json", toml: "reflectors.toml", uci: "reflectors.uci", csv: "reflectors.csv", text: "reflectors.txt" };
+const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+const boxes = (name) => [...form.querySelectorAll(`input[name="${name}"]`)];
+const picked = (name) => boxes(name).filter((box) => box.checked && !box.disabled).map((box) => box.value);
+
+function chip(name, value, text) {
+  const label = document.createElement("label");
+  label.className = "chip";
+  const input = Object.assign(document.createElement("input"), { type: "checkbox", name, value });
+  label.append(input, Object.assign(document.createElement("span"), { textContent: text }));
+  return label;
+}
+
+// The link to the list, or what stops there from being one.
+function listUrl() {
+  const parameters = [];
+  for (const name of ["country", "continent"]) {
+    if (picked(name).length) parameters.push(`${name}=${picked(name).join(",")}`);
+  }
+  if (!picked("anycast").length) parameters.push("anycast=no");
+  const format = form.format.value;
+  for (const [name, what] of [["protocol", "protocol"], ["family", "address type"], ["source", "kind of operator"]]) {
+    const values = picked(name);
+    if (!values.length) throw new Error(`Pick at least one ${what}.`);
+    if (values.length < boxes(name).filter((box) => !box.disabled).length) {
+      parameters.push(`${name}=${values.join(",")}`);
+    }
+  }
+  if (format !== "unravel") parameters.push(`format=${format}`);
+  if (format === "uci") {
+    if (!form.instance.value || !form.instance.checkValidity()) {
+      throw new Error("Instance names can only have letters, digits and underscores.");
+    }
+    if (form.instance.value !== "wan") parameters.push(`instance=${form.instance.value}`);
+  }
+  return `${location.origin}/v1/pool${parameters.length ? "?" : ""}${parameters.join("&")}`;
+}
+
+let latest = 0;
+async function update() {
+  const format = form.format.value;
+  const icmpOnly = format === "csv" || format === "text";
+  boxes("protocol").find((box) => box.value === "irtt").disabled = icmpOnly;
+  $("icmp-only").hidden = !icmpOnly;
+  $("instance-field").hidden = format !== "uci";
+
+  const turn = ++latest;
+  const show = (text, problem) => {
+    if (turn !== latest) return;
+    $("preview").textContent = text;
+    $("preview").classList.toggle("problem", problem);
+  };
+  let url;
+  try {
+    url = listUrl();
+  } catch (error) {
+    $("url").textContent = $("command").textContent = "";
+    return show(error.message, true);
+  }
+  $("url").textContent = url;
+  const file = FILES[format];
+  $("command").textContent = format === "unravel"
+    ? `wget -O /tmp/${file} '${url}' && mv /tmp/${file} /etc/unravel/${file}`
+    : `wget -O /tmp/${file} '${url}'`;
+  try {
+    const response = await fetch(url);
+    const text = await response.text();
+    if (response.status === 404) return show("No reflectors match. Try fewer filters.", true);
+    show(text, !response.ok);
+  } catch {
+    show("Couldn't load the list. Try again in a moment.", true);
+  }
+}
+
+function status(health) {
+  if (health.listed && !health.failures) return ["up", "Up"];
+  if (health.down_since) return ["down", `Down since ${health.down_since.slice(0, 10)}`];
+  return health.successes ? ["new", "Coming back"] : ["new", "Not tested yet"];
+}
+
+function showNodes({ nodes, checked_at }) {
+  const continents = [...new Set(nodes.map((node) => node.continent).filter(Boolean))];
+  $("continents").append(...continents.sort().map((code) => chip("continent", code, CONTINENTS[code])));
+  const countries = [...new Set(nodes.map((node) => node.country).filter(Boolean))]
+    .map((code) => [code, countryNames.of(code)])
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  $("countries").append(
+    chip("country", "auto", "My country"),
+    ...countries.map(([code, name]) => chip("country", code, name)),
+  );
+  $("checked").textContent = `Last checked ${new Date(checked_at).toLocaleString()}.`;
+
+  const cell = (text, className = "") =>
+    Object.assign(document.createElement("td"), { textContent: text, className });
+  for (const node of nodes) {
+    const place = node.anycast ? "Anycast" : [...new Set([node.city, countryNames.of(node.country)])].filter(Boolean).join(", ");
+    node.endpoints.forEach(({ target, health }, index) => {
+      const row = document.createElement("tr");
+      if (index) row.className = "more";
+      const [className, text] = status(health);
+      row.append(
+        cell(index ? "" : node.name ?? node.id),
+        cell(index ? "" : place),
+        cell(PROTOCOLS[target.protocol]),
+        cell(target.endpoint, "mono"),
+        cell(health.rtt_ms == null ? "" : `${Math.round(health.rtt_ms)} ms`, "num"),
+        cell(text, className),
+      );
+      $("nodes").append(row);
+    });
+  }
+}
+
+form.addEventListener("input", update);
+form.addEventListener("submit", (event) => event.preventDefault());
+form.addEventListener("click", async ({ target }) => {
+  if (!target.dataset.copy) return;
+  try {
+    await navigator.clipboard.writeText($(target.dataset.copy).textContent);
+    target.textContent = "Copied";
+  } catch {
+    target.textContent = "Couldn't copy";
+  }
+  setTimeout(() => target.textContent = "Copy", 1500);
+});
+
+form.reset(); // Browsers restore old choices on reload.
+update();
+fetch("/v1/nodes")
+  .then((response) => response.ok ? response.json() : Promise.reject(response.status))
+  .then(showNodes)
+  .catch(() => $("checked").textContent = "Couldn't load the nodes.");
+</script>
+</body>
+</html>

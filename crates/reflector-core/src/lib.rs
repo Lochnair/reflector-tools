@@ -6,5 +6,6 @@
 
 pub mod country;
 pub mod node;
+pub mod query;
 pub mod registry;
 pub mod tree;
