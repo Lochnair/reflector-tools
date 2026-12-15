@@ -62,6 +62,8 @@ pub struct CheckRun {
 pub struct Issue {
     pub number: u64,
     pub title: String,
+    pub state: String,
+    pub created_at: Timestamp,
 }
 
 /// Files in the node area by path.
@@ -198,8 +200,9 @@ impl GitHub {
         self.write(Method::POST, "/check-runs", check_run).await
     }
 
-    pub async fn open_issues(&mut self, label: &str) -> anyhow::Result<Vec<Issue>> {
-        self.get(&format!("/issues?state=open&labels={label}&per_page=100"))
+    /// The latest issues with a label, newest first, open or not.
+    pub async fn issues(&mut self, label: &str) -> anyhow::Result<Vec<Issue>> {
+        self.get(&format!("/issues?state=all&labels={label}&per_page=100"))
             .await
     }
 

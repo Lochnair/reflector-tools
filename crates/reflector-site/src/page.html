@@ -188,7 +188,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     <tbody id="nodes"></tbody>
   </table>
 </div>
-<p class="hint">RTT is measured from our own server, so yours will differ.</p>
+<p class="hint">Status and RTT come from a single server of ours. A node that doesn't answer there may still work for you, so it stays in the lists.</p>
 </main>
 
 <script>
@@ -219,13 +219,15 @@ function place(name, value, text, count) {
 // The link to the list, or what stops there from being one.
 function listUrl() {
   const parameters = [];
+  const anycast = picked("anycast").length > 0;
   if (form.where.value === "auto") parameters.push("country=auto");
   if (form.where.value === "choose") {
     const places = ["continent", "country"].filter((name) => picked(name).length);
-    if (!places.length) throw new Error("Pick at least one place.");
+    if (!places.length && !anycast) throw new Error("Pick at least one place, or include anycast.");
+    if (!places.length) parameters.push("anycast=only");
     for (const name of places) parameters.push(`${name}=${picked(name).join(",")}`);
   }
-  if (!picked("anycast").length) parameters.push("anycast=no");
+  if (!anycast) parameters.push("anycast=no");
   const format = form.format.value;
   for (const [name, what] of [["protocol", "protocol"], ["family", "address type"], ["source", "kind of operator"]]) {
     const values = picked(name);
@@ -290,9 +292,8 @@ async function update() {
 }
 
 function status(health) {
-  if (health.listed && !health.failures) return ["up", "Up"];
-  if (health.down_since) return ["down", `Down since ${health.down_since.slice(0, 10)}`];
-  return health.successes ? ["new", "Coming back"] : ["new", "Not tested yet"];
+  if (health.down_since) return ["down", `No answer since ${health.down_since.slice(0, 10)}`];
+  return health.last_success ? ["up", "Up"] : ["new", "Not tested yet"];
 }
 
 function showNodes({ nodes, checked_at }) {

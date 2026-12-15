@@ -7,9 +7,6 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
-const HIDE_AFTER_FAILURES: u32 = 3;
-const RELIST_AFTER_SUCCESSES: u32 = 2;
-
 /// `registry.json`: what the site serves, and the prober's only state.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Registry {
@@ -37,39 +34,31 @@ pub struct Endpoint {
     pub health: Health,
 }
 
+/// What the prober last saw. It is a single vantage point, so this is only
+/// information: an endpoint it can't reach may work fine for others.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Health {
-    /// Whether generated lists include the endpoint.
-    pub listed: bool,
-    /// Length of the current streak. At most one of the two is above 0.
-    pub successes: u32,
-    pub failures: u32,
     pub last_success: Option<Timestamp>,
+    /// The first failure since the last success.
     pub down_since: Option<Timestamp>,
-    /// Median round trip at the last success, seen from the prober.
+    /// Median round trip at the last success.
     pub rtt_ms: Option<f64>,
 }
 
 impl Health {
     pub fn never_probed(&self) -> bool {
-        self.successes == 0 && self.failures == 0
+        self.last_success.is_none() && self.down_since.is_none()
     }
 
-    /// Records a good probe. The first one ever lists the endpoint at once; one
-    /// that was hidden has to prove itself again.
     pub fn succeed(&mut self, rtt_ms: f64, now: Timestamp) {
-        self.successes = self.successes.saturating_add(1);
-        self.listed |= self.last_success.is_none() || self.successes >= RELIST_AFTER_SUCCESSES;
-        self.failures = 0;
-        self.last_success = Some(now);
-        self.down_since = None;
-        self.rtt_ms = Some(rtt_ms);
+        *self = Self {
+            last_success: Some(now),
+            down_since: None,
+            rtt_ms: Some(rtt_ms),
+        };
     }
 
     pub fn fail(&mut self, now: Timestamp) {
-        self.failures = self.failures.saturating_add(1);
-        self.listed &= self.failures < HIDE_AFTER_FAILURES;
-        self.successes = 0;
         self.down_since.get_or_insert(now);
     }
 }

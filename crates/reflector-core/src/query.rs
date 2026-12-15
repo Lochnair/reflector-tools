@@ -13,13 +13,22 @@ pub struct Query {
     /// A node matches if it is in any of these countries or continents.
     countries: Vec<Country>,
     continents: Vec<Continent>,
-    no_anycast: bool,
+    anycast: Anycast,
     /// Empty filters let everything through.
     protocols: Vec<String>,
     families: Vec<u8>,
     sources: Vec<Source>,
     format: Format,
     instance: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+enum Anycast {
+    /// Wherever the other nodes have to be.
+    #[default]
+    Yes,
+    No,
+    Only,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,10 +83,11 @@ impl Query {
                         .collect::<Result<_, _>>()?;
                 }
                 "anycast" => {
-                    query.no_anycast = match value.as_str() {
-                        "yes" => false,
-                        "no" => true,
-                        _ => return Err(unknown("anycast", &value, "yes, no")),
+                    query.anycast = match value.as_str() {
+                        "yes" => Anycast::Yes,
+                        "no" => Anycast::No,
+                        "only" => Anycast::Only,
+                        _ => return Err(unknown("anycast", &value, "yes, no, only")),
                     }
                 }
                 "protocol" => {
@@ -145,14 +155,14 @@ impl Query {
         Ok(query)
     }
 
-    /// The matching reflectors that are up, or `None` if there aren't any.
+    /// The matching reflectors, or `None` if there aren't any.
     pub fn run(&self, registry: &Registry) -> Option<List> {
         let targets: Vec<_> = registry
             .nodes
             .iter()
             .filter(|node| self.wants(node))
             .flat_map(|node| node.endpoints.iter().map(move |e| (node, e)))
-            .filter(|(_, e)| e.health.listed && self.wants_target(&e.target))
+            .filter(|(_, e)| self.wants_target(&e.target))
             .map(|(node, e)| (node, &e.target))
             .collect();
         if targets.is_empty() {
@@ -174,7 +184,9 @@ impl Query {
     fn wants(&self, node: &Entry) -> bool {
         let anywhere = self.countries.is_empty() && self.continents.is_empty();
         let location = if node.about.anycast {
-            !self.no_anycast
+            !matches!(self.anycast, Anycast::No)
+        } else if matches!(self.anycast, Anycast::Only) {
+            false
         } else {
             anywhere
                 || (node.about.country.as_ref()).is_some_and(|c| self.countries.contains(c))

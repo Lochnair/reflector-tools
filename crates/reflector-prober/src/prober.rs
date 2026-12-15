@@ -1,5 +1,5 @@
 use crate::{
-    github::{CheckRun, Files, GitHub, PullRequest},
+    github::{CheckRun, Files, GitHub, Issue, PullRequest},
     probe::{Outcome, probe_all},
     store::Store,
 };
@@ -217,8 +217,8 @@ impl Prober {
             .await
             .context("saving registry.json")?;
         let endpoints = registry.nodes.iter().flat_map(|node| &node.endpoints);
-        let listed = endpoints.filter(|endpoint| endpoint.health.listed).count();
-        println!("probed {probed} endpoints, {listed} listed");
+        let down = endpoints.filter(|e| e.health.down_since.is_some()).count();
+        println!("probed {probed} endpoints, {down} down");
         if everything {
             self.update_issues(&registry.nodes, now)
                 .await
@@ -227,43 +227,44 @@ impl Prober {
         Ok(())
     }
 
-    /// Keeps one issue open per node with an endpoint down for two weeks.
+    /// Opens one issue per node with an endpoint down for two weeks, and closes
+    /// it once they all answer. If somebody closes it earlier, that stands until
+    /// the node has been back up.
     async fn update_issues(&mut self, nodes: &[Entry], now: Timestamp) -> anyhow::Result<()> {
-        let mut open: BTreeMap<_, _> = self
-            .github
-            .open_issues(ISSUE_LABEL)
-            .await?
-            .into_iter()
-            .filter(|issue| issue.title.starts_with(ISSUE_TITLE))
-            .map(|issue| (issue.title, issue.number))
-            .collect();
+        let issues = self.github.issues(ISSUE_LABEL).await?;
+        let is_open = |issue: &&Issue| issue.state == "open";
         for node in nodes {
             let title = format!("{ISSUE_TITLE}{}", node.id);
+            let mut ours = issues.iter().filter(|issue| issue.title == title);
             let down: Vec<_> = node
                 .endpoints
                 .iter()
                 .filter_map(|e| Some((&e.target, e.health.down_since?)))
                 .collect();
-            match open.remove(&title) {
-                Some(number) if down.is_empty() => {
+            let Some(since) = down.iter().map(|(_, since)| *since).min() else {
+                if let Some(issue) = ours.find(is_open) {
                     self.github
-                        .close_issue(number, "Every endpoint answers again.")
+                        .close_issue(issue.number, "Every endpoint answers again.")
                         .await?;
                 }
-                None if down
-                    .iter()
-                    .any(|(_, since)| now.duration_since(*since) >= ISSUE_AFTER) =>
-                {
-                    let body = issue_body(&node.id, &down);
-                    self.github.open_issue(&title, &body, ISSUE_LABEL).await?;
-                }
-                _ => {}
+                continue;
+            };
+            let reported = ours.any(|issue| issue.state == "open" || issue.created_at > since);
+            if !reported && now.duration_since(since) >= ISSUE_AFTER {
+                let body = issue_body(&node.id, &down);
+                self.github.open_issue(&title, &body, ISSUE_LABEL).await?;
             }
         }
-        for number in open.into_values() {
-            self.github
-                .close_issue(number, "The node was removed.")
-                .await?;
+        for issue in issues.iter().filter(is_open) {
+            let removed = issue
+                .title
+                .strip_prefix(ISSUE_TITLE)
+                .is_some_and(|id| !nodes.iter().any(|node| node.id.to_string() == id));
+            if removed {
+                self.github
+                    .close_issue(issue.number, "The node was removed.")
+                    .await?;
+            }
         }
         Ok(())
     }
@@ -316,10 +317,10 @@ fn summarize(targets: &[(NodeId, Target)], outcomes: &[Outcome]) -> (String, Str
 
 fn issue_body(id: &NodeId, down: &[(&Target, Timestamp)]) -> String {
     let mut body = match id.operator() {
-        Some(operator) => format!("@{operator}: these"),
-        None => "These".to_owned(),
+        Some(operator) => format!("@{operator}: the"),
+        None => "The".to_owned(),
     };
-    body.push_str(" endpoints no longer answer and are left out of generated lists:\n\n");
+    body.push_str(" prober hasn't been able to reach these endpoints:\n\n");
     for (target, since) in down {
         let (protocol, endpoint) = (target.protocol(), target.endpoint());
         let _ = writeln!(
@@ -329,8 +330,9 @@ fn issue_body(id: &NodeId, down: &[(&Target, Timestamp)]) -> String {
         );
     }
     body.push_str(
-        "\nThey return by themselves once they answer again, and this issue closes. If the node \
-         is gone for good, please open a pull request that deletes its file.",
+        "\nIt only tests from one place, so they may still work from elsewhere. If they do, just \
+         close this. If the server is gone for good, please open a pull request that deletes its \
+         file. This closes by itself if everything answers again.",
     );
     body
 }
