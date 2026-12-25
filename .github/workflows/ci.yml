@@ -74,7 +74,7 @@ jobs:
       # The CLI has to match the library exactly.
       - id: wasm-bindgen
         run: echo "version=$(cargo metadata --locked --format-version 1 | jq -r '.packages[] | select(.name == "wasm-bindgen").version')" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: wasm-bindgen-cli@${{ steps.wasm-bindgen.outputs.version }}
       - run: crates/reflector-site/build.sh
